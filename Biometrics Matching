@@ -1,0 +1,471 @@
+<!doctype html>
+<html lang="en">
+ <head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Biometrics Card Sort</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; padding: 0; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #ffffff; }
+    .heading-font { font-weight: 700; }
+
+    .card-item {
+      cursor: grab;
+      transition: transform 0.15s, box-shadow 0.15s, opacity 0.15s;
+      user-select: none;
+      touch-action: none;
+    }
+    .card-item:hover { transform: translateY(-2px); box-shadow: 0 6px 20px rgba(0,0,0,0.12); }
+    .card-item:active, .card-item.dragging { cursor: grabbing; opacity: 0.7; transform: scale(0.95); }
+
+    .drop-zone { min-height: 120px; transition: background 0.2s, border-color 0.2s; }
+    .drop-zone.drag-over { border-style: solid !important; }
+
+    .card-correct { border-left: 4px solid #16a34a !important; background: linear-gradient(90deg, #f0fdf4 0%, #fff 40%) !important; }
+    .card-incorrect { border-left: 4px solid #dc2626 !important; background: linear-gradient(90deg, #fef2f2 0%, #fff 40%) !important; }
+
+    .ghost-placeholder {
+      border: 2px dashed #94a3b8;
+      border-radius: 10px;
+      height: 48px;
+      margin: 6px 0;
+      background: #f1f5f9;
+      transition: all 0.15s;
+    }
+
+    @keyframes slideUp { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
+    .animate-in { animation: slideUp 0.3s ease-out forwards; }
+
+    @keyframes confettiBurst {
+      0% { transform: translateY(0) rotate(0deg) scale(1); opacity: 1; }
+      100% { transform: translateY(-60px) rotate(360deg) scale(0); opacity: 0; }
+    }
+    .confetti-piece {
+      position: absolute;
+      width: 8px; height: 8px;
+      border-radius: 2px;
+      animation: confettiBurst 0.8s ease-out forwards;
+    }
+
+    .score-bar-fill { transition: width 0.6s ease-out; }
+
+    /* Layout */
+    #app-wrapper { width: 100%; min-height: 100%; display: flex; flex-direction: column; }
+    .max-w-4xl { max-width: 60rem; margin: 0 auto; width: 100%; }
+    .mx-auto { margin-left: auto; margin-right: auto; }
+    .px-4 { padding-left: 1rem; padding-right: 1rem; }
+    .py-8 { padding-top: 2rem; padding-bottom: 2rem; }
+    .mb-8 { margin-bottom: 2rem; }
+    .mb-6 { margin-bottom: 1.5rem; }
+    .mb-4 { margin-bottom: 1rem; }
+    .mb-3 { margin-bottom: 0.75rem; }
+    .mb-2 { margin-bottom: 0.5rem; }
+    .mt-2 { margin-top: 0.5rem; }
+    .ml-auto { margin-left: auto; }
+
+    .text-center { text-align: center; }
+    .inline-flex { display: inline-flex; }
+    .flex { display: flex; }
+    .flex-wrap { flex-wrap: wrap; }
+    .flex-col { flex-direction: column; }
+    .items-center { align-items: center; }
+    .gap-2 { gap: 0.5rem; }
+    .gap-2-5 { gap: 0.625rem; }
+    .gap-3 { gap: 0.75rem; }
+    .gap-4 { gap: 1rem; }
+
+    .grid { display: grid; }
+    .grid-cols-1 { grid-template-columns: 1fr; }
+    .grid-cols-2 { grid-template-columns: repeat(2, 1fr); }
+    .gap-4 { gap: 1rem; }
+
+    .rounded-full { border-radius: 9999px; }
+    .rounded-xl { border-radius: 0.75rem; }
+    .rounded-lg { border-radius: 0.5rem; }
+    .overflow-hidden { overflow: hidden; }
+
+    .p-1-5 { padding: 0.375rem; }
+    .p-3 { padding: 0.75rem; }
+    .p-4 { padding: 1rem; }
+    .px-3-5 { padding-left: 0.875rem; padding-right: 0.875rem; }
+    .py-2-5 { padding-top: 0.625rem; padding-bottom: 0.625rem; }
+    .px-6 { padding-left: 1.5rem; padding-right: 1.5rem; }
+    .py-2-5 { padding-top: 0.625rem; padding-bottom: 0.625rem; }
+    .px-2 { padding-left: 0.5rem; padding-right: 0.5rem; }
+    .py-0-5 { padding-top: 0.125rem; padding-bottom: 0.125rem; }
+
+    .space-y-2 > * + * { margin-top: 0.5rem; }
+
+    .text-3xl { font-size: 1.875rem; }
+    .text-4xl { font-size: 2.25rem; }
+    .text-base { font-size: 1rem; }
+    .text-sm { font-size: 0.875rem; }
+    .text-xs { font-size: 0.75rem; }
+
+    .font-bold { font-weight: 700; }
+    .font-semibold { font-weight: 600; }
+    .font-medium { font-weight: 500; }
+
+    .leading-relaxed { line-height: 1.625; }
+    .max-w-xl { max-width: 36rem; }
+
+    .transition-all { transition: all 0.15s; }
+    .hover\:brightness-110:hover { filter: brightness(1.1); }
+    .active\:scale-95:active { transform: scale(0.95); }
+
+    .hidden { display: none; }
+    .border { border: 1px solid; }
+    .border-2 { border: 2px solid; }
+    .border-dashed { border-style: dashed; }
+    .border-top { border-top: 1px solid; }
+
+    .uppercase { text-transform: uppercase; }
+    .tracking-wider { letter-spacing: 0.05em; }
+    .w-full { width: 100%; }
+    .w-10 { width: 2.5rem; }
+    .w-32 { width: 8rem; }
+    .h-10 { height: 2.5rem; }
+    .h-2 { height: 0.5rem; }
+    .h-full { height: 100%; }
+
+    .space-y-2 { display: flex; flex-direction: column; }
+    .space-y-2 > * + * { margin-top: 0.5rem; }
+
+    @media (max-width: 768px) {
+      .md\:text-4xl { font-size: 2.25rem; }
+      .md\:text-base { font-size: 1rem; }
+      .md\:grid-cols-2 { grid-template-columns: repeat(2, 1fr); }
+      .md\:cols-1 { grid-template-columns: 1fr; }
+    }
+  </style>
+  <style>body { box-sizing: border-box; }</style>
+  <script src="https://cdn.jsdelivr.net/npm/lucide@0.263.0/dist/umd/lucide.min.js" type="text/javascript"></script>
+  <script src="https://cdn.tailwindcss.com/3.4.17" type="text/javascript"></script>
+  <script src="/_sdk/data_sdk.js" type="text/javascript"></script>
+  <script src="/_sdk/element_sdk.js" type="text/javascript"></script>
+ </head>
+ <body>
+  <div id="app-wrapper" style="background: #ffffff;">
+   <div class="max-w-4xl mx-auto px-4 py-8"><!-- Header -->
+    <header class="text-center mb-8">
+     <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full text-xs font-semibold tracking-wider uppercase mb-4" style="background: rgba(59,130,246,0.15); color: #3b82f6;">
+      🧠 Interactive Activity
+     </div>
+     <h1 id="game-title" class="heading-font text-3xl md:text-4xl font-bold mb-3" style="color: #1f2937;">Sort the Biometrics</h1>
+     <p id="instructions-text" class="text-sm md:text-base max-w-xl mx-auto leading-relaxed" style="color: #4b5563;">Drag each trait into the correct column — <strong style="color:#1f2937;">Physiological</strong> or <strong style="color:#1f2937;">Behavioral</strong>. Then click <strong style="color:#3b82f6;">Check Answers</strong>.</p>
+     <p class="text-xs mt-2" style="color:#6b7280;">⌨️ Keyboard: Tab to card → Enter to pick up → Tab to column → Enter to drop</p>
+    </header><!-- Card Bank -->
+    <section class="mb-6">
+     <p class="text-xs font-semibold uppercase tracking-wider mb-3 flex items-center gap-2" style="color: #6b7280;">📚 Traits to sort</p>
+     <div id="card-bank" class="flex flex-wrap gap-2.5 p-4 rounded-xl border-2 border-dashed drop-zone" style="border-color: #d1d5db; background: rgba(59,130,246,0.03);"></div>
+    </section><!-- Columns -->
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6"><!-- Physiological -->
+     <div class="rounded-xl overflow-hidden" style="background: #ffffff; border: 2px solid #3b82f6;">
+      <div class="p-4 flex items-center gap-3" style="background: linear-gradient(135deg, #eff6ff 0%, #f0f9ff 100%);">
+       <div class="w-10 h-10 rounded-lg flex items-center justify-center" style="background: rgba(59,130,246,0.15);">
+        🔍
+       </div>
+       <div>
+        <p id="col-a-title" class="font-bold text-sm" style="color: #000000;">Physiological</p>
+        <p id="col-a-subtitle" class="text-xs" style="color: #6b7280;">Based on physical traits</p>
+       </div><span id="count-a" class="ml-auto text-xs font-bold px-2 py-0.5 rounded-full" style="background:rgba(59,130,246,0.15);color:#3b82f6;">0</span>
+      </div>
+      <div id="drop-physio" class="drop-zone p-3 space-y-2" data-category="physiological" role="list" aria-label="Physiological drop zone" style="border-top: 1px solid #e5e7eb;"></div>
+     </div><!-- Behavioral -->
+     <div class="rounded-xl overflow-hidden" style="background: #ffffff; border: 2px solid #16a34a;">
+      <div class="p-4 flex items-center gap-3" style="background: linear-gradient(135deg, #f0fdf4 0%, #f0fdf4 100%);">
+       <div class="w-10 h-10 rounded-lg flex items-center justify-center" style="background: rgba(22,163,74,0.15);">
+        📊
+       </div>
+       <div>
+        <p id="col-b-title" class="font-bold text-sm" style="color: #000000;">Behavioral</p>
+        <p id="col-b-subtitle" class="text-xs" style="color: #6b7280;">Based on patterns of behavior</p>
+       </div><span id="count-b" class="ml-auto text-xs font-bold px-2 py-0.5 rounded-full" style="background:rgba(22,163,74,0.15);color:#16a34a;">0</span>
+      </div>
+      <div id="drop-behav" class="drop-zone p-3 space-y-2" data-category="behavioral" role="list" aria-label="Behavioral drop zone" style="border-top: 1px solid #e5e7eb;"></div>
+     </div>
+    </div><!-- Actions -->
+    <div class="flex flex-wrap items-center gap-3 mb-4"><button id="btn-check" onclick="checkAnswers()" class="px-6 py-2.5 rounded-lg font-semibold text-sm transition-all hover:brightness-110 active:scale-95 flex items-center gap-2" style="background: #3b82f6; color: #ffffff;"> ✓ Check Answers </button> <button id="btn-reset" onclick="resetGame()" class="px-6 py-2.5 rounded-lg font-semibold text-sm transition-all hover:brightness-110 active:scale-95 flex items-center gap-2" style="background: #e5e7eb; color: #374151;"> ↻ Try Again </button>
+     <div id="score-display" class="hidden ml-auto flex items-center gap-3">
+      <div class="w-32 h-2 rounded-full overflow-hidden" style="background:#e5e7eb;">
+       <div id="score-bar" class="h-full rounded-full score-bar-fill" style="width:0%;background:#16a34a;"></div>
+      </div><span id="score-text" class="text-sm font-bold" style="color:#1f2937;"></span>
+     </div>
+    </div>
+    <div id="feedback-msg" role="alert" aria-live="polite" class="text-sm font-medium rounded-lg" style="color:#6b7280;"></div>
+   </div>
+  </div>
+  <script>
+    // Data
+    const TRAITS = [
+      { id: 't1', text: 'Fingerprint', category: 'physiological', icon: '👆' },
+      { id: 't2', text: 'Iris Pattern', category: 'physiological', icon: '👁️' },
+      { id: 't3', text: 'Face Geometry', category: 'physiological', icon: '😊' },
+      { id: 't4', text: 'Palm Print', category: 'physiological', icon: '🖐️' },
+      { id: 't5', text: 'Retina Scan', category: 'physiological', icon: '👀' },
+      { id: 't6', text: 'Facial Features', category: 'physiological', icon: '🎭' },
+      { id: 't7', text: 'Voice Pattern', category: 'behavioral', icon: '🎤' },
+      { id: 't8', text: 'Handwriting', category: 'behavioral', icon: '✍️' },
+      { id: 't9', text: 'Gait', category: 'behavioral', icon: '🚶' },
+      { id: 't10', text: 'Keystroke Pattern', category: 'behavioral', icon: '⌨️' },
+      { id: 't11', text: 'Signature', category: 'behavioral', icon: '🖊️' },
+      { id: 't12', text: 'Speech Rhythm', category: 'behavioral', icon: '📢' },
+    ];
+
+    let pickedCard = null;
+    let checked = false;
+
+    function shuffle(arr) {
+      const a = [...arr];
+      for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+      return a;
+    }
+
+    function createCard(trait) {
+      const el = document.createElement('div');
+      el.className = 'card-item animate-in px-3-5 py-2-5 rounded-lg flex items-center gap-2-5 text-sm font-medium';
+      el.style.cssText = 'background:#1e40af;color:#ffffff;border:2px solid transparent;';
+      el.dataset.id = trait.id;
+      el.dataset.category = trait.category;
+      el.setAttribute('role', 'listitem');
+      el.setAttribute('tabindex', '0');
+      el.setAttribute('aria-label', trait.text + '. Press Enter to pick up.');
+      el.innerHTML = `<span style="font-size:1.2em;">${trait.icon}</span><span>${trait.text}</span>`;
+      el.draggable = true;
+
+      // Drag events
+      el.addEventListener('dragstart', (e) => {
+        if (checked) return e.preventDefault();
+        el.classList.add('dragging');
+        e.dataTransfer.setData('text/plain', trait.id);
+        e.dataTransfer.effectAllowed = 'move';
+      });
+      el.addEventListener('dragend', () => el.classList.remove('dragging'));
+
+      // Keyboard
+      el.addEventListener('keydown', (e) => {
+        if (checked) return;
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          if (pickedCard === el) { pickedCard.style.outline = ''; pickedCard = null; }
+          else { if (pickedCard) pickedCard.style.outline = ''; pickedCard = el; el.style.outline = '3px solid #e9c46a'; }
+        }
+      });
+
+      return el;
+    }
+
+    function setupDropZone(zone) {
+      zone.addEventListener('dragover', (e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; zone.classList.add('drag-over'); zone.style.borderColor = '#3b82f6'; zone.style.background = 'rgba(59,130,246,0.05)'; });
+      zone.addEventListener('dragleave', () => { zone.classList.remove('drag-over'); zone.style.borderColor = ''; zone.style.background = ''; });
+      zone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        zone.classList.remove('drag-over'); zone.style.borderColor = ''; zone.style.background = '';
+        if (checked) return;
+        const id = e.dataTransfer.getData('text/plain');
+        const card = document.querySelector(`.card-item[data-id="${id}"]`);
+        if (card) { zone.appendChild(card); updateCounts(); }
+      });
+
+      // Keyboard drop
+      zone.addEventListener('keydown', (e) => {
+        if (checked) return;
+        if ((e.key === 'Enter' || e.key === ' ') && pickedCard) {
+          e.preventDefault();
+          zone.appendChild(pickedCard);
+          pickedCard.style.outline = '';
+          pickedCard = null;
+          updateCounts();
+        }
+      });
+      zone.setAttribute('tabindex', '0');
+    }
+
+    function updateCounts() {
+      document.getElementById('count-a').textContent = document.getElementById('drop-physio').children.length;
+      document.getElementById('count-b').textContent = document.getElementById('drop-behav').children.length;
+    }
+
+    function checkAnswers() {
+      if (checked) return;
+      const allCards = document.querySelectorAll('.card-item');
+      const bank = document.getElementById('card-bank');
+      // Check if any cards still in bank
+      if (bank.children.length > 0) {
+        const fb = document.getElementById('feedback-msg');
+        fb.textContent = '⚠️ Sort all traits into a column before checking!';
+        fb.style.color = '#e9c46a';
+        return;
+      }
+
+      checked = true;
+      let correct = 0;
+      allCards.forEach(card => {
+        const zone = card.parentElement;
+        const isCorrect = zone && zone.dataset.category === card.dataset.category;
+        card.classList.add(isCorrect ? 'card-correct' : 'card-incorrect');
+        card.draggable = false;
+        card.style.cursor = 'default';
+        if (isCorrect) correct++;
+      });
+
+      const total = allCards.length;
+      const pct = Math.round((correct / total) * 100);
+      const scoreDisplay = document.getElementById('score-display');
+      scoreDisplay.classList.remove('hidden');
+      document.getElementById('score-text').textContent = `${correct}/${total}`;
+      setTimeout(() => { document.getElementById('score-bar').style.width = pct + '%'; }, 50);
+
+      const fb = document.getElementById('feedback-msg');
+      if (pct === 100) {
+        fb.innerHTML = '🎉 Perfect score! You nailed every trait.';
+        fb.style.color = '#16a34a';
+        spawnConfetti();
+      } else if (pct >= 75) {
+        fb.innerHTML = `✨ Great job! ${correct} of ${total} correct. Review the red cards and try again.`;
+        fb.style.color = '#16a34a';
+      } else {
+        fb.innerHTML = `📚 ${correct} of ${total} correct. Give it another shot — you'll get it!`;
+        fb.style.color = '#dc2626';
+      }
+    }
+
+    function spawnConfetti() {
+      const wrapper = document.getElementById('app-wrapper');
+      const colors = ['#3b82f6','#16a34a','#1f2937','#dc2626','#f59e0b'];
+      for (let i = 0; i < 30; i++) {
+        const p = document.createElement('div');
+        p.className = 'confetti-piece';
+        p.style.left = Math.random() * 100 + '%';
+        p.style.top = '40%';
+        p.style.background = colors[Math.floor(Math.random() * colors.length)];
+        p.style.animationDelay = Math.random() * 0.4 + 's';
+        wrapper.appendChild(p);
+        setTimeout(() => p.remove(), 1200);
+      }
+    }
+
+    function resetGame() {
+      checked = false;
+      pickedCard = null;
+      const bank = document.getElementById('card-bank');
+      const fb = document.getElementById('feedback-msg');
+      fb.textContent = '';
+      document.getElementById('score-display').classList.add('hidden');
+      document.getElementById('score-bar').style.width = '0%';
+      bank.innerHTML = '';
+      document.getElementById('drop-physio').innerHTML = '';
+      document.getElementById('drop-behav').innerHTML = '';
+
+      shuffle(TRAITS).forEach((t, i) => {
+        const card = createCard(t);
+        card.style.animationDelay = (i * 0.04) + 's';
+        bank.appendChild(card);
+      });
+      updateCounts();
+      lucide.createIcons();
+    }
+
+    // Init
+    function init() {
+      setupDropZone(document.getElementById('card-bank'));
+      setupDropZone(document.getElementById('drop-physio'));
+      setupDropZone(document.getElementById('drop-behav'));
+      resetGame();
+    }
+
+    // Element SDK
+    const defaultConfig = {
+      background_color: '#ffffff',
+      surface_color: '#f3f4f6',
+      text_color: '#1f2937',
+      primary_action_color: '#3b82f6',
+      secondary_action_color: '#16a34a',
+      font_family: 'DM Sans',
+      font_size: 14,
+      game_title: 'Sort the Biometrics',
+      instructions_text: 'Drag each trait into the correct column — Physiological or Behavioral. Then click Check Answers.',
+      column_a_title: 'Physiological',
+      column_a_subtitle: 'Based on physical traits',
+      column_b_title: 'Behavioral',
+      column_b_subtitle: 'Based on patterns of behavior',
+    };
+
+    function applyConfig(config) {
+      const bg = config.background_color || defaultConfig.background_color;
+      const surface = config.surface_color || defaultConfig.surface_color;
+      const text = config.text_color || defaultConfig.text_color;
+      const primary = config.primary_action_color || defaultConfig.primary_action_color;
+      const accent = config.secondary_action_color || defaultConfig.secondary_action_color;
+      const font = config.font_family || defaultConfig.font_family;
+      const size = config.font_size || defaultConfig.font_size;
+
+      const wrapper = document.getElementById('app-wrapper');
+      wrapper.style.background = bg;
+      wrapper.style.fontFamily = `${font}, 'DM Sans', sans-serif`;
+      wrapper.style.fontSize = size + 'px';
+
+      document.getElementById('game-title').textContent = config.game_title || defaultConfig.game_title;
+      document.getElementById('game-title').style.color = text;
+
+      const instrEl = document.getElementById('instructions-text');
+      instrEl.textContent = config.instructions_text || defaultConfig.instructions_text;
+      instrEl.style.color = surface === defaultConfig.surface_color ? '#8d99ae' : text;
+
+      document.getElementById('col-a-title').textContent = config.column_a_title || defaultConfig.column_a_title;
+      document.getElementById('col-a-subtitle').textContent = config.column_a_subtitle || defaultConfig.column_a_subtitle;
+
+      document.getElementById('col-b-title').textContent = config.column_b_title || defaultConfig.column_b_title;
+      document.getElementById('col-b-subtitle').textContent = config.column_b_subtitle || defaultConfig.column_b_subtitle;
+
+      const btnCheck = document.getElementById('btn-check');
+      btnCheck.style.background = primary;
+      btnCheck.style.color = bg;
+
+      const btnReset = document.getElementById('btn-reset');
+      btnReset.style.background = surface;
+      btnReset.style.color = text;
+
+      document.getElementById('count-a').style.color = accent;
+      document.getElementById('count-b').style.color = primary;
+    }
+
+    if (window.elementSdk) {
+      window.elementSdk.init({
+        defaultConfig,
+        onConfigChange: async (config) => { applyConfig(config); },
+        mapToCapabilities: (config) => ({
+          recolorables: [
+            { get: () => config.background_color || defaultConfig.background_color, set: (v) => { config.background_color = v; window.elementSdk.setConfig({ background_color: v }); } },
+            { get: () => config.surface_color || defaultConfig.surface_color, set: (v) => { config.surface_color = v; window.elementSdk.setConfig({ surface_color: v }); } },
+            { get: () => config.text_color || defaultConfig.text_color, set: (v) => { config.text_color = v; window.elementSdk.setConfig({ text_color: v }); } },
+            { get: () => config.primary_action_color || defaultConfig.primary_action_color, set: (v) => { config.primary_action_color = v; window.elementSdk.setConfig({ primary_action_color: v }); } },
+            { get: () => config.secondary_action_color || defaultConfig.secondary_action_color, set: (v) => { config.secondary_action_color = v; window.elementSdk.setConfig({ secondary_action_color: v }); } },
+          ],
+          borderables: [],
+          fontEditable: {
+            get: () => config.font_family || defaultConfig.font_family,
+            set: (v) => { config.font_family = v; window.elementSdk.setConfig({ font_family: v }); }
+          },
+          fontSizeable: {
+            get: () => config.font_size || defaultConfig.font_size,
+            set: (v) => { config.font_size = v; window.elementSdk.setConfig({ font_size: v }); }
+          }
+        }),
+        mapToEditPanelValues: (config) => new Map([
+          ['game_title', config.game_title || defaultConfig.game_title],
+          ['instructions_text', config.instructions_text || defaultConfig.instructions_text],
+          ['column_a_title', config.column_a_title || defaultConfig.column_a_title],
+          ['column_a_subtitle', config.column_a_subtitle || defaultConfig.column_a_subtitle],
+          ['column_b_title', config.column_b_title || defaultConfig.column_b_title],
+          ['column_b_subtitle', config.column_b_subtitle || defaultConfig.column_b_subtitle],
+        ])
+      });
+    }
+
+    init();
+    lucide.createIcons();
+  </script>
+ <script>(function(){function c(){var b=a.contentDocument||a.contentWindow.document;if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'9e9a250e7186780e',t:'MTc3NTc0NDM0NS4wMDAwMDA='};var a=document.createElement('script');a.nonce='';a.src='/cdn-cgi/challenge-platform/scripts/jsd/main.js';document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+</html>
